@@ -787,7 +787,7 @@
 <body>
   <!-- Banner Modo Vista Previa Local -->
   <div id="preview-banner" class="preview-banner hidden no-print">
-    <span><strong>Modo Vista Previa Local:</strong> pegá tu <code>https://oybxsehojnqainrxaseu.supabase.co/rest/v1/</code> y <code>sb_publishable_iYWgCQNGukqUZ2JQo6lR6g_I64kEE_C</code> en <code>SUPABASE_CONFIG</code> para conectar con Supabase en vivo.</span>
+    <span><strong>Modo Vista Previa Local:</strong> pegá tu <code>url</code> y <code>anonKey</code> en <code>SUPABASE_CONFIG</code> para conectar con Supabase en vivo.</span>
     <button type="button" class="btn btn-ghost btn-xs" onclick="document.getElementById('preview-banner').classList.add('hidden')">Ocultar</button>
   </div>
 
@@ -1016,7 +1016,7 @@
     <section id="view-admin-login" class="hidden fade-in no-print">
       <div class="login-wrap">
         <div class="login-card">
-          <div class="login-icon" aria-hidden="true">
+          <div class="login-icon" aria-hidden="true">anonKey
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           </div>
           <h1 style="margin:0 0 6px; font-family:var(--serif); font-size:30px; color:var(--sage);">Panel Admin</h1>
@@ -1024,7 +1024,7 @@
 
           <div id="login-local-notice" class="hidden" style="margin-bottom:16px; padding:14px; border-radius:var(--r-md); background:var(--warn-bg); border:1px solid var(--warn-border); color:var(--warn-text); font-size:12.5px; text-align:left;">
             <strong>Modo Vista Previa Local activo.</strong><br />
-            Las credenciales reales se validan en Supabase cuando pegás tu <code>url</code> y <code>anonKey</code> en <code>SUPABASE_CONFIG</code> (sin contraseñas guardadas en este archivo).
+            Las credenciales reales se validan en Supabase cuando pegás tu <code>url</code> y <code></code> en <code>SUPABASE_CONFIG</code> (sin contraseñas guardadas en este archivo).
             <button type="button" class="btn btn-primary btn-full" style="margin-top:12px;" onclick="enterLocalAdminPreview()">Ingresar al Panel Admin (Modo Vista Previa Local)</button>
           </div>
 
@@ -1121,8 +1121,8 @@
        1. CONFIGURACIÓN SUPABASE (PEGAR TUS DATOS PÚBLICOS ACÁ)
        ===================================================================== */
     const SUPABASE_CONFIG = {
-      url: "", // Pegar acá tu Project URL de Supabase (ej: https://xxxx.supabase.co)
-      anonKey: "" // Pegar acá tu clave pública anon / publishable de Supabase (NUNCA usar service_role / secret)
+      url: "https://oybxsehojnqainrxaseu.supabase.co/rest/v1/", // Pegar acá tu Project URL de Supabase (ej: https://xxxx.supabase.co)
+      anonKey: "sb_publishable_iYWgCQNGukqUZ2JQo6lR6g_I64kEE_C" // Pegar acá tu clave pública anon / publishable de Supabase (NUNCA usar service_role / secret)
     };
     const DEFAULT_WHATSAPP = "5491157948612";
     const ADMIN_EMAIL = "mariaagustinalopez.00@gmail.com";
