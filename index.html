@@ -1277,6 +1277,13 @@
       { key: 4, short: 'Activos', title: 'Activos, Ácidos y Extractos', desc: 'Principios activos, ácidos y extractos botánicos disponibles.' }
     ];
 
+    const SUBCATEGORIAS_POR_FASE = {
+      1: ['Vehículo / Base'],
+      2: ['Agua / Hidrolato', 'Gel Acuoso'],
+      3: ['Aceite Vegetal', 'Manteca Vegetal', 'Aceite Esencial'],
+      4: ['Principio Activo', 'Ácido', 'Extracto Botánico']
+    };
+
     /* =====================================================================
        3. DATOS SEMILLA EXACTOS (15 CANTIDADES + 82 INSUMOS)
        ===================================================================== */
@@ -1482,6 +1489,47 @@
     function findInsumo(id) { return insumos.find(i => i.id === id) || null; }
     function getPhaseOp2(fase) { return insumos.filter(i => i.fase === fase && i.disponible_formula).sort((a, b) => (a.orden || 0) - (b.orden || 0)); }
     function getSubs(list) { return Array.from(new Set(list.map(i => (i.subcategoria || '').trim()).filter(Boolean))); }
+
+    function getSubcategoriasForFase(fase, currentVal = '') {
+      const f = Number(fase);
+      const result = [];
+      const seen = new Set();
+      const addUnique = raw => {
+        const val = String(raw || '').trim();
+        if (!val) return;
+        const key = norm(val);
+        if (!seen.has(key)) {
+          seen.add(key);
+          result.push(val);
+        }
+      };
+      (SUBCATEGORIAS_POR_FASE[f] || []).forEach(addUnique);
+      insumos
+        .filter(i => Number(i.fase) === f)
+        .forEach(i => addUnique(i.subcategoria));
+      if (currentVal) addUnique(currentVal);
+      return result;
+    }
+
+    function buildSubcategoriaOptionsHtml(fase, selectedVal = '') {
+      const opts = getSubcategoriasForFase(fase, selectedVal);
+      const targetNorm = norm(String(selectedVal || '').trim());
+      return opts.map(s => {
+        const isSel = targetNorm ? norm(s) === targetNorm : false;
+        return `<option value="${escapeHtml(s)}" ${isSel ? 'selected' : ''}>${escapeHtml(s)}</option>`;
+      }).join('');
+    }
+
+    function updateModalSubcategorias() {
+      const faseSel = document.getElementById('im-fase');
+      const subSel = document.getElementById('im-sub');
+      if (!faseSel || !subSel) return;
+      const fase = Number(faseSel.value);
+      const prev = subSel.value;
+      const opts = getSubcategoriasForFase(fase);
+      const keepPrev = prev && opts.some(s => norm(s) === norm(prev));
+      subSel.innerHTML = buildSubcategoriaOptionsHtml(fase, keepPrev ? prev : (opts[0] || ''));
+    }
 
     const BASE_TIERS_KEY = '__base_escalas__';
 
@@ -3302,13 +3350,7 @@
       }
 
       if (ui.adminTab === 'insumos') {
-        const list = (ui.adminFase === 'all' ? insumos : insumos.filter(i => i.fase === Number(ui.adminFase))).sort((a, b) => (a.fase - b.fase) || ((a.orden || 0) - (b.orden || 0)));
-        const q = norm(ui.adminSearch.trim());
-        const filtered = list.filter(i => {
-          if (ui.adminOnlyOp3 && !i.disponible_insumo) return false;
-          if (q && !norm(i.nombre).includes(q) && !norm(i.descripcion).includes(q) && !norm(i.subcategoria).includes(q)) return false;
-          return true;
-        });
+        const filtered = getAdminFilteredInsumos();
         box.innerHTML = `
           <div class="admin-toolbar">
             <div class="chips-row">
@@ -3351,7 +3393,7 @@
                 </td>
                 <td style="text-align:right;"><div class="row-actions"><button type="button" class="btn btn-secondary btn-xs" onclick="openInsumoModal('${it.id}')">Editar / Precios</button><button type="button" class="btn btn-danger-outline btn-xs" onclick="deleteInsumoConfirm('${it.id}')">Eliminar</button></div></td>
               </tr>`;
-            }).join('') : `<tr><td colspan="6" class="empty-state">No hay insumos que coincidan con el filtro.</td></tr>`}</tbody>
+            }).join('') : `<tr><td colspan="6" class="empty-state">${ui.adminOnlyOp3 ? 'No hay insumos habilitados en Op. 3 para este filtro. Tocá <strong>Solo habilitados Op. 3</strong> para ver todos.' : 'No hay insumos que coincidan con el filtro.'}</td></tr>`}</tbody>
           </table></div>`;
         return;
       }
@@ -3472,22 +3514,47 @@
       closeModal(); showToast('Notas internas guardadas.');
     }
 
+    function getAdminFilteredInsumos() {
+      const list = (ui.adminFase === 'all' ? insumos : insumos.filter(i => Number(i.fase) === Number(ui.adminFase)))
+        .slice()
+        .sort((a, b) => (a.fase - b.fase) || ((a.orden || 0) - (b.orden || 0)));
+      const q = norm(ui.adminSearch.trim());
+      return list.filter(i => {
+        if (ui.adminOnlyOp3 && !i.disponible_insumo) return false;
+        if (q && !norm(i.nombre).includes(q) && !norm(i.descripcion).includes(q) && !norm(i.subcategoria).includes(q)) return false;
+        return true;
+      });
+    }
     async function toggleInsumoFlag(id, field) {
       const x = findInsumo(id); if (!x) return;
-      x[field] = !x[field];
-      if (supabaseClient) await supabaseClient.from('catalogo_insumos').update({ [field]: x[field] }).eq('id', id);
-      else saveLocalDb();
+      const nextVal = !x[field];
+      if (supabaseClient) {
+        const { error } = await supabaseClient.from('catalogo_insumos').update({ [field]: nextVal }).eq('id', id);
+        if (error) {
+          showToast(error.message || 'No se pudo actualizar el estado del insumo.', '', null, true);
+          return;
+        }
+      }
+      x[field] = nextVal;
+      if (!supabaseClient) saveLocalDb();
       renderAdminContent();
     }
     async function bulkToggleInsumos(mode, val) {
       const field = mode === 'formula' ? 'disponible_formula' : 'disponible_insumo';
-      const list = ui.adminFase === 'all' ? insumos : insumos.filter(i => i.fase === Number(ui.adminFase));
-      const q = norm(ui.adminSearch.trim());
-      const targets = list.filter(i => !q || norm(i.nombre).includes(q) || norm(i.descripcion).includes(q));
+      const targets = getAdminFilteredInsumos();
+      if (!targets.length) {
+        showToast('No hay insumos en el filtro actual para actualizar.');
+        return;
+      }
+      if (supabaseClient) {
+        const { error } = await supabaseClient.from('catalogo_insumos').update({ [field]: val }).in('id', targets.map(t => t.id));
+        if (error) {
+          showToast(error.message || 'No se pudieron actualizar los insumos.', '', null, true);
+          return;
+        }
+      }
       targets.forEach(i => { i[field] = val; });
-      if (supabaseClient && targets.length) {
-        await supabaseClient.from('catalogo_insumos').update({ [field]: val }).in('id', targets.map(t => t.id));
-      } else saveLocalDb();
+      if (!supabaseClient) saveLocalDb();
       renderAdminContent();
       showToast(`${targets.length} insumo(s) actualizado(s).`);
     }
@@ -3684,8 +3751,10 @@
     }
 
     function openInsumoModal(id) {
+      const defaultFase = ui.adminFase !== 'all' ? Number(ui.adminFase) : 4;
+      const defaultSubs = getSubcategoriasForFase(defaultFase);
       const it = id ? findInsumo(id) : {
-        fase: 4, subcategoria: 'Principio Activo', nombre: '', descripcion: '',
+        fase: defaultFase, subcategoria: defaultSubs[0] || 'Principio Activo', nombre: '', descripcion: '',
         disponible_formula: true, disponible_insumo: true, precio_insumo: null, precios_insumo: {}
       };
       const measures = getInsumoMeasures(it);
@@ -3701,8 +3770,8 @@
       document.getElementById('generic-modal-title').textContent = id ? 'Editar insumo y precios' : 'Nuevo insumo';
       document.getElementById('generic-modal-body').innerHTML = `
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
-          <div class="field-group"><label class="field-label">Fase</label><select id="im-fase" class="select">${[1,2,3,4].map(f => `<option value="${f}" ${it.fase === f ? 'selected' : ''}>Fase ${f}</option>`).join('')}</select></div>
-          <div class="field-group"><label class="field-label">Subcategoría</label><input id="im-sub" class="input" value="${escapeHtml(it.subcategoria)}" /></div>
+          <div class="field-group"><label class="field-label" for="im-fase">Fase</label><select id="im-fase" class="select" onchange="updateModalSubcategorias()">${[1,2,3,4].map(f => `<option value="${f}" ${Number(it.fase) === f ? 'selected' : ''}>Fase ${f}</option>`).join('')}</select></div>
+          <div class="field-group"><label class="field-label" for="im-sub">Subcategoría</label><select id="im-sub" class="select">${buildSubcategoriaOptionsHtml(it.fase, it.subcategoria)}</select></div>
         </div>
         <div class="field-group"><label class="field-label">Nombre *</label><input id="im-nom" class="input" value="${escapeHtml(it.nombre)}" /></div>
         <div class="field-group"><label class="field-label">Descripción</label><textarea id="im-desc" class="textarea">${escapeHtml(it.descripcion)}</textarea></div>
@@ -3759,9 +3828,11 @@
       const normBaseTiers = normalizeEscalas(baseTiersRaw);
       if (normBaseTiers.length) preciosMap[BASE_TIERS_KEY] = normBaseTiers;
 
+      const selFase = Number(document.getElementById('im-fase').value);
+      const selSub = document.getElementById('im-sub').value.trim();
       const payload = {
-        fase: Number(document.getElementById('im-fase').value),
-        subcategoria: document.getElementById('im-sub').value.trim() || 'General',
+        fase: selFase,
+        subcategoria: selSub || (getSubcategoriasForFase(selFase)[0] || 'General'),
         nombre: document.getElementById('im-nom').value.trim(),
         descripcion: document.getElementById('im-desc').value.trim(),
         disponible_formula: Boolean(document.getElementById('im-disp-f').checked),
